@@ -28,9 +28,34 @@ create policy "read own profile"
   on public.profiles for select
   using (auth.uid() = id);
 
+-- WITH CHECK, not just USING. USING alone decides which rows may be updated;
+-- without WITH CHECK the *resulting* row is never validated, so a user could
+-- rewrite their own row into something they should not be able to produce.
 create policy "update own profile"
   on public.profiles for update
-  using (auth.uid() = id);
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+-- The email on this row is a mirror of the verified address in auth.users and
+-- is not the user's to change. It was writable, and sharing used to resolve by
+-- matching it against invitations — so setting it to somebody else's address
+-- handed over every task ever shared with that address. Sharing now resolves
+-- against the verified address in the token instead (see task_permission), and
+-- this trigger closes the door behind it.
+create function public.freeze_profile_email()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  new.email := old.email;
+  return new;
+end;
+$$;
+
+create trigger profiles_freeze_email
+  before update on public.profiles
+  for each row execute function public.freeze_profile_email();
 
 -- Supabase creates the auth.users row; this mirrors it into a table we can
 -- join against and apply our own policies to.
@@ -83,11 +108,16 @@ create index tasks_parent_idx on public.tasks (parent_id);
 -- asked for "a project within a project", and arbitrary depth is what turns a
 -- self-management tool into the platform he said he didn't want. Enforced here
 -- so it holds however the rows arrive — client, SQL editor, or import.
+-- SECURITY DEFINER so it can read the proposed parent whatever the caller can
+-- see. As an invoker-rights function, a parent hidden by row-level security
+-- simply returned no row and every check below silently passed.
 create function public.enforce_single_nesting()
 returns trigger
 language plpgsql
+security definer set search_path = ''
 as $$
 declare
+  parent_owner uuid;
   grandparent uuid;
 begin
   if new.parent_id is null then
@@ -98,7 +128,24 @@ begin
     raise exception 'A project cannot contain itself';
   end if;
 
-  select parent_id into grandparent from public.tasks where id = new.parent_id;
+  select owner_id, parent_id into parent_owner, grandparent
+  from public.tasks where id = new.parent_id;
+
+  if parent_owner is null then
+    raise exception 'That project does not exist';
+  end if;
+
+  -- A part must belong to the same person as the project holding it.
+  --
+  -- Nothing checked this before: the row policies validate owner_id and never
+  -- looked at parent_id. Because access flows downward, someone with 'edit' on
+  -- a part could move it under a project of their own and then share that
+  -- project — handing the owner's work to third parties without ever touching
+  -- the owner's sharing settings.
+  if parent_owner <> new.owner_id then
+    raise exception 'A part must belong to the same owner as its project';
+  end if;
+
   if grandparent is not null then
     raise exception 'A sub-project cannot contain further sub-projects';
   end if;
@@ -146,6 +193,7 @@ create table public.task_shares (
 create function public.normalise_invitee_email()
 returns trigger
 language plpgsql
+security definer set search_path = ''
 as $$
 begin
   new.invitee_email := lower(trim(new.invitee_email));
@@ -169,6 +217,15 @@ alter table public.task_shares enable row level security;
 -- a shared folder carries its contents. A part can still be shared on its own
 -- without giving away the project — and a grant made directly on the part wins
 -- over the inherited one, since it is the more specific decision.
+--
+-- Invitations resolve against the *verified* email in the caller's token, not
+-- against public.profiles. The profiles table is written by the user; matching
+-- on it meant anyone could claim another person's invitations by editing their
+-- own row. auth.jwt() comes from the auth system and the user cannot forge it.
+--
+-- This assumes email confirmation is switched on in Supabase Auth. With it off,
+-- a signup can carry an unverified address and this check inherits that
+-- weakness — see docs/security.md.
 create function public.task_permission(target_task uuid)
 returns text
 language sql
@@ -181,8 +238,7 @@ as $$
   granted as (
     select s.task_id, s.permission
     from public.task_shares s
-    join public.profiles p on lower(p.email) = lower(s.invitee_email)
-    where p.id = auth.uid()
+    where s.invitee_email = lower(auth.jwt() ->> 'email')
   )
   select case
     when (select owner_id from target) = auth.uid() then 'owner'
@@ -216,9 +272,12 @@ create policy "owner manages shares"
   using (public.task_permission(task_id) = 'owner')
   with check (public.task_permission(task_id) = 'owner');
 
+-- Their own row, and only their own. The predicate here used to be "has any
+-- access to this task", which let a view-only helper read every other invitee's
+-- email address — the policy's name was the intent, not the behaviour.
 create policy "shared users see their own share"
   on public.task_shares for select
-  using (public.task_permission(task_id) is not null);
+  using (invitee_email = lower(auth.jwt() ->> 'email'));
 
 -- ---------------------------------------------------------------------------
 -- notes
@@ -336,3 +395,67 @@ $$;
 create trigger task_notes_log_insert
   after insert on public.task_notes
   for each row execute function public.log_note_added();
+
+-- ---------------------------------------------------------------------------
+-- column privileges
+--
+-- Row policies decide which rows a client may touch; they say nothing about
+-- which columns. Supabase grants the API roles table-wide access by default, so
+-- every column below was writable straight from the browser:
+--
+--   link_token   the share link itself — a client-chosen token is a guessable
+--                one, which defeats the point of it being random
+--   updated_at   the timestamp the stall warning reads. An editor could stamp
+--                it forward and make abandoned work look busy — exactly the
+--                thing the client asked to be warned about
+--   owner_id     handing a task to someone else, or taking one
+--
+-- Order matters and is easy to get wrong: a table-level GRANT beats a column
+-- REVOKE, so revoking single columns while the role still holds table-wide
+-- UPDATE does nothing at all. The privilege has to be withdrawn at table level
+-- first and then granted back column by column.
+--
+-- These run last for the same reason. Anything that re-grants table-wide access
+-- afterwards — a later migration, a dashboard action — silently undoes them.
+-- ---------------------------------------------------------------------------
+
+-- Nothing is writable anonymously. Row-level security already refuses, but a
+-- signed-out client should not hold the privilege in the first place.
+revoke insert, update, delete on public.tasks from anon;
+revoke insert, update, delete on public.task_shares from anon;
+revoke insert, update, delete on public.task_notes from anon;
+revoke insert, update, delete on public.task_events from anon;
+revoke insert, update, delete on public.profiles from anon;
+
+-- tasks: the client supplies the fields it authored, and nothing else.
+revoke insert, update on public.tasks from authenticated;
+grant insert (owner_id, parent_id, title, description, end_state, start_date, end_date, status)
+  on public.tasks to authenticated;
+grant update (parent_id, title, description, end_state, start_date, end_date, status)
+  on public.tasks to authenticated;
+
+-- task_shares: task_id and invitee_email stay writable because PostgREST names
+-- every supplied column in the ON CONFLICT UPDATE of an upsert, and re-inviting
+-- someone has to change their level rather than fail.
+revoke insert, update on public.task_shares from authenticated;
+grant insert (task_id, invitee_email, permission) on public.task_shares to authenticated;
+grant update (task_id, invitee_email, permission) on public.task_shares to authenticated;
+
+-- task_notes: append-only, so no update privilege at all.
+revoke insert, update on public.task_notes from authenticated;
+grant insert (task_id, author_id, body) on public.task_notes to authenticated;
+
+-- task_events: written by the triggers above, which run as the definer and are
+-- unaffected by this.
+revoke insert, update, delete on public.task_events from authenticated;
+
+-- profiles: the display name is the only thing its owner may change. The email
+-- mirrors the verified address in auth.users and is what sharing resolves
+-- against.
+revoke insert, update on public.profiles from authenticated;
+grant update (name) on public.profiles to authenticated;
+
+-- Deliberately NOT revoking execute on public.task_permission(uuid): policy
+-- expressions are evaluated with the querying role's privileges, so taking
+-- EXECUTE away from `authenticated` makes every policy that calls it fail and
+-- locks the whole application out.

@@ -1,0 +1,43 @@
+# Security headers.
+#
+# Read by Netlify and Cloudflare Pages automatically. Vercel wants the same
+# values in `vercel.json`, and Apache/cPanel hosting in `.htaccess` — the values
+# are what matter, not the file. See docs/security.md.
+#
+# Verify after deploying rather than trusting this file: a host that ignores it
+# fails silently, which is the whole problem with headers.
+
+/*
+  # No inline scripts in the production build (checked), so no 'unsafe-inline'
+  # here. Adding it later would undo most of what this line is for.
+  #
+  # style-src needs 'unsafe-inline' only because the timeline sets a CSS
+  # custom property and a width as element style attributes; script-src is the
+  # one that matters for injected code, and it stays strict.
+  #
+  # connect-src must list the Supabase project URL once the backend is live —
+  # without it the app cannot reach its own database.
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+  # Stops the app being framed inside someone else's page and clicked through.
+  X-Frame-Options: DENY
+
+  # Stops a browser guessing a different content type to the one served.
+  X-Content-Type-Options: nosniff
+
+  # Don't leak the path someone was on to third-party sites.
+  Referrer-Policy: strict-origin-when-cross-origin
+
+  # This app asks for none of these.
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+  # Two years, subdomains included. Only correct once HTTPS is confirmed
+  # working on the real domain — set it before that and the site is
+  # unreachable over http with no way back for the browser.
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+
+# The service worker must not be cached, or a stale one keeps serving an old
+# build long after a deploy. This is the same class of problem as the demo link
+# showing week-old data.
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate

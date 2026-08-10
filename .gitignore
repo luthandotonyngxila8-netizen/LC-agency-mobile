@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets. `*.local` above does not cover a plain `.env`, and a service-role
+# key committed once is a key that must be rotated.
+.env
+.env.*
+!.env.example
