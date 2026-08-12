@@ -19,7 +19,7 @@ U = (sys.argv[1] if len(sys.argv) > 1
      else os.path.join(os.path.dirname(os.path.abspath(__file__)), "originals")) + "/"
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "images", "products")
-W, H = 1000, 1250
+W, H = 840, 1050
 MAX_CROP = 0.18          # how much of the source we will throw away to fill the frame
 
 os.makedirs(OUT, exist_ok=True)
