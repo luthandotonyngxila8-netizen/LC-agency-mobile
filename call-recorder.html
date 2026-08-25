@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sales Call Recorder</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #0066cc;
+            --primary-dark: #004499;
+            --danger: #dc3545;
+            --success: #28a745;
+            --bg: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --text: #1a1a1a;
+            --text-muted: #666;
+            --border: #dee2e6;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1a1a1a;
+                --bg-secondary: #2a2a2a;
+                --text: #e0e0e0;
+                --text-muted: #999;
+                --border: #444;
+            }
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .container {
+            display: flex;
+            height: 100%;
+            gap: 0;
+        }
+
+        /* Recording Panel */
+        .recording-panel {
+            flex: 0 0 35%;
+            padding: 24px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .header {
+            margin-bottom: 32px;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 14px;
+            color: var(--text-muted);
+        }
+
+        /* Call Info Section */
+        .call-info {
+            margin-bottom: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+            background: var(--bg);
+            color: var(--text);
+            font-family: inherit;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+        }
+
+        /* Recording Controls */
+        .recording-controls {
+            margin: 32px 0;
+            padding: 24px;
+            background: var(--bg);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        .timer {
+            text-align: center;
+            font-size: 48px;
+            font-weight: 700;
+            font-family: 'Monaco', 'Menlo', monospace;
+            margin-bottom: 24px;
+            color: var(--primary);
+            letter-spacing: 2px;
+        }
+
+        .timer.recording {
+            color: var(--danger);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .controls-buttons {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        button {
+            flex: 1;
+            padding: 14px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-record {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-record:hover:not(:disabled) {
+            background: var(--primary-dark);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 102, 204, 0.3);
+        }
+
+        .btn-record:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-stop {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background: #c82333;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(220, 53, 69, 0.3);
+        }
+
+        .btn-secondary {
+            background: var(--bg-secondary);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: var(--border);
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+            transform: translateY(-1px);
+        }
+
+        .recording-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px;
+            background: rgba(220, 53, 69, 0.1);
+            border-radius: 6px;
+            font-size: 13px;
+            color: var(--danger);
+            font-weight: 600;
+        }
+
+        .recording-indicator.hidden {
+            display: none;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            background: var(--danger);
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 49%, 100% { opacity: 1; }
+            50%, 99% { opacity: 0; }
+        }
+
+        /* Transcript Panel */
+        .transcript-panel {
+            flex: 1;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .transcript-header {
+            margin-bottom: 16px;
+        }
+
+        .transcript-header h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .transcript-stats {
+            display: flex;
+            gap: 16px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .transcript-container {
+            flex: 1;
+            overflow-y: auto;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .transcript-empty {
+            color: var(--text-muted);
+            text-align: center;
+            padding: 32px 16px;
+        }
+
+        .transcript-text {
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .interim {
+            color: var(--text-muted);
+            font-style: italic;
+        }
+
+        .transcript-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .transcript-actions button {
+            flex: 1;
+        }
+
+        /* Status Messages */
+        .status-message {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            background: var(--success);
+            color: white;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+
+        .status-message.error {
+            background: var(--danger);
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .recording-panel {
+                flex: 0 0 auto;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .transcript-panel {
+                flex: 1;
+            }
+
+            .timer {
+                font-size: 36px;
+            }
+
+            .controls-buttons {
+                flex-direction: column;
+            }
+        }
+
+        /* Audio visualization */
+        .audio-visualizer {
+            width: 100%;
+            height: 60px;
+            background: var(--bg);
+            border-radius: 6px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 3px;
+            padding: 8px;
+        }
+
+        .visualizer-bar {
+            flex: 1;
+            height: 100%;
+            background: var(--primary);
+            border-radius: 3px;
+            opacity: 0.7;
+            min-height: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Recording Panel -->
+        <div class="recording-panel">
+            <div class="header">
+                <h1>🎙️ Call Recorder</h1>
+                <p>Record and transcribe sales calls in real-time</p>
+            </div>
+
+            <!-- Call Info -->
+            <div class="call-info">
+                <div class="form-group">
+                    <label for="client-name">Client Name</label>
+                    <input type="text" id="client-name" placeholder="e.g., Wonga Technologies">
+                </div>
+                <div class="form-group">
+                    <label for="call-type">Call Type</label>
+                    <select id="call-type">
+                        <option value="discovery">Discovery Call</option>
+                        <option value="proposal">Proposal Call</option>
+                        <option value="followup">Follow-up Call</option>
+                        <option value="negotiation">Negotiation Call</option>
+                        <option value="closing">Closing Call</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="call-notes">Notes (Optional)</label>
+                    <input type="text" id="call-notes" placeholder="Add any context for this call">
+                </div>
+            </div>
+
+            <!-- Recording Controls -->
+            <div class="recording-controls">
+                <div class="timer" id="timer">00:00:00</div>
+
+                <div class="audio-visualizer" id="visualizer"></div>
+
+                <div class="controls-buttons">
+                    <button class="btn-record" id="start-btn" onclick="startRecording()">Start Recording</button>
+                    <button class="btn-stop" id="stop-btn" onclick="stopRecording()" disabled>Stop Recording</button>
+                </div>
+
+                <div class="recording-indicator hidden" id="recording-indicator">
+                    <div class="dot"></div>
+                    <span>Recording in progress...</span>
+                </div>
+            </div>
+
+            <button class="btn-secondary" id="clear-btn" onclick="clearTranscript()">Clear Transcript</button>
+        </div>
+
+        <!-- Transcript Panel -->
+        <div class="transcript-panel">
+            <div class="transcript-header">
+                <h2>Live Transcript</h2>
+                <div class="transcript-stats">
+                    <div class="stat">
+                        <span>Words:</span>
+                        <strong id="word-count">0</strong>
+                    </div>
+                    <div class="stat">
+                        <span>Characters:</span>
+                        <strong id="char-count">0</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="transcript-container" id="transcript-container">
+                <div class="transcript-empty">No transcript yet. Start recording to begin.</div>
+            </div>
+
+            <div class="transcript-actions">
+                <button class="btn-secondary" id="copy-btn" onclick="copyTranscript()">Copy Transcript</button>
+                <button class="btn-secondary" id="export-btn" onclick="exportTranscript()">Export as Text</button>
+                <button class="btn-secondary" id="download-btn" onclick="downloadAudio()" disabled>Download Audio</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let stream;
+        let isRecording = false;
+        let startTime;
+        let timerInterval;
+        let finalTranscript = '';
+        let interimTranscript = '';
+        let recognition;
+
+        // Initialize Web Speech API
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                console.log('Speech recognition started');
+            };
+
+            recognition.onresult = (event) => {
+                interimTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript + ' ';
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                updateTranscript();
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error', event.error);
+                if (event.error === 'network' || event.error === 'service-not-available') {
+                    showStatus('Speech recognition service unavailable. Recording audio only.', 'error');
+                }
+            };
+
+            recognition.onend = () => {
+                console.log('Speech recognition ended');
+            };
+        } else {
+            console.warn('Speech Recognition API not supported');
+        }
+
+        // Audio visualization
+        let analyser;
+        let animationId;
+
+        function setupAudioVisualization() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioContext.createAnalyser();
+            const source = audioContext.createMediaStreamSource(stream);
+            source.connect(analyser);
+            analyser.fftSize = 256;
+
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            const visualizer = document.getElementById('visualizer');
+            visualizer.innerHTML = '';
+
+            for (let i = 0; i < 20; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'visualizer-bar';
+                visualizer.appendChild(bar);
+            }
+
+            const animate = () => {
+                analyser.getByteFrequencyData(dataArray);
+                const bars = visualizer.querySelectorAll('.visualizer-bar');
+                bars.forEach((bar, i) => {
+                    const value = dataArray[i * Math.floor(dataArray.length / bars.length)];
+                    bar.style.height = (value / 255) * 100 + '%';
+                });
+                animationId = requestAnimationFrame(animate);
+            };
+            animate();
+        }
+
+        async function startRecording() {
+            try {
+                // Request microphone access
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
+
+                // Setup media recorder
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (event) => {
+                    audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    // Create blob and URL for download
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                    window.recordedAudioBlob = audioBlob;
+                    document.getElementById('download-btn').disabled = false;
+                };
+
+                // Start recording
+                mediaRecorder.start();
+                isRecording = true;
+                startTime = Date.now();
+
+                // Start timer
+                updateTimer();
+                timerInterval = setInterval(updateTimer, 100);
+
+                // Start speech recognition
+                if (recognition) {
+                    finalTranscript = '';
+                    interimTranscript = '';
+                    recognition.start();
+                }
+
+                // Setup audio visualization
+                setupAudioVisualization();
+
+                // Update UI
+                document.getElementById('start-btn').disabled = true;
+                document.getElementById('stop-btn').disabled = false;
+                document.getElementById('timer').classList.add('recording');
+                document.getElementById('recording-indicator').classList.remove('hidden');
+                document.getElementById('client-name').disabled = true;
+                document.getElementById('call-type').disabled = true;
+                document.getElementById('call-notes').disabled = true;
+
+                showStatus('Recording started');
+            } catch (error) {
+                console.error('Error accessing microphone:', error);
+                showStatus('Error accessing microphone. Please check permissions.', 'error');
+            }
+        }
+
+        function stopRecording() {
+            if (!mediaRecorder || !isRecording) return;
+
+            mediaRecorder.stop();
+            isRecording = false;
+
+            // Stop all audio tracks
+            stream.getTracks().forEach(track => track.stop());
+
+            // Stop speech recognition
+            if (recognition) {
+                recognition.stop();
+            }
+
+            // Clear timer
+            clearInterval(timerInterval);
+
+            // Cancel animation
+            cancelAnimationFrame(animationId);
+
+            // Update UI
+            document.getElementById('start-btn').disabled = false;
+            document.getElementById('stop-btn').disabled = true;
+            document.getElementById('timer').classList.remove('recording');
+            document.getElementById('recording-indicator').classList.add('hidden');
+            document.getElementById('client-name').disabled = false;
+            document.getElementById('call-type').disabled = false;
+            document.getElementById('call-notes').disabled = false;
+
+            showStatus('Recording stopped and saved');
+        }
+
+        function updateTimer() {
+            if (!startTime) return;
+            const elapsed = Date.now() - startTime;
+            const hours = Math.floor(elapsed / 3600000);
+            const minutes = Math.floor((elapsed % 3600000) / 60000);
+            const seconds = Math.floor((elapsed % 60000) / 1000);
+
+            document.getElementById('timer').textContent =
+                `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function updateTranscript() {
+            const container = document.getElementById('transcript-container');
+            let transcriptHtml = `<div class="transcript-text">`;
+
+            if (finalTranscript) {
+                transcriptHtml += finalTranscript;
+            }
+
+            if (interimTranscript) {
+                transcriptHtml += `<span class="interim">${interimTranscript}</span>`;
+            }
+
+            if (!finalTranscript && !interimTranscript) {
+                transcriptHtml = '<div class="transcript-empty">No transcript yet. Start recording to begin.</div>';
+            } else {
+                transcriptHtml += '</div>';
+            }
+
+            container.innerHTML = transcriptHtml;
+            container.scrollTop = container.scrollHeight;
+
+            // Update word and character counts
+            const allText = finalTranscript + interimTranscript;
+            document.getElementById('word-count').textContent = allText.trim().split(/\s+/).filter(w => w).length;
+            document.getElementById('char-count').textContent = allText.length;
+        }
+
+        function clearTranscript() {
+            if (isRecording) {
+                showStatus('Cannot clear transcript while recording', 'error');
+                return;
+            }
+            finalTranscript = '';
+            interimTranscript = '';
+            updateTranscript();
+            showStatus('Transcript cleared');
+        }
+
+        function copyTranscript() {
+            const text = finalTranscript + interimTranscript;
+            if (!text.trim()) {
+                showStatus('Nothing to copy', 'error');
+                return;
+            }
+            navigator.clipboard.writeText(text).then(() => {
+                showStatus('Transcript copied to clipboard');
+            }).catch(() => {
+                showStatus('Failed to copy transcript', 'error');
+            });
+        }
+
+        function exportTranscript() {
+            const text = finalTranscript + interimTranscript;
+            if (!text.trim()) {
+                showStatus('Nothing to export', 'error');
+                return;
+            }
+
+            const clientName = document.getElementById('client-name').value || 'Call';
+            const callType = document.getElementById('call-type').value;
+            const timestamp = new Date().toISOString().split('T')[0];
+
+            const content = `Call Recording Transcript
+========================
+
+Client: ${clientName}
+Call Type: ${callType}
+Date: ${timestamp}
+Time: ${new Date().toLocaleTimeString()}
+
+Transcript:
+-----------
+${text}
+`;
+
+            downloadFile(content, `${clientName}-${timestamp}-transcript.txt`, 'text/plain');
+            showStatus('Transcript exported');
+        }
+
+        function downloadAudio() {
+            if (!window.recordedAudioBlob) {
+                showStatus('No audio to download', 'error');
+                return;
+            }
+
+            const clientName = document.getElementById('client-name').value || 'Call';
+            const timestamp = new Date().toISOString().split('T')[0];
+
+            downloadFile(window.recordedAudioBlob, `${clientName}-${timestamp}-recording.wav`, 'audio/wav');
+            showStatus('Audio downloaded');
+        }
+
+        function downloadFile(content, filename, type) {
+            let blob;
+            if (content instanceof Blob) {
+                blob = content;
+            } else {
+                blob = new Blob([content], { type });
+            }
+
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function showStatus(message, type = 'success') {
+            const status = document.createElement('div');
+            status.className = `status-message ${type === 'error' ? 'error' : ''}`;
+            status.textContent = message;
+            document.body.appendChild(status);
+
+            setTimeout(() => {
+                status.remove();
+            }, 3000);
+        }
+
+        // Initialize
+        updateTranscript();
+    </script>
+</body>
+</html>
