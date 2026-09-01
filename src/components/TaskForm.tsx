@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { addWeeks, format, isBefore, parseISO } from 'date-fns'
 import { STATUS_LABELS, type Task, type TaskDraft, type TaskStatus } from '../types'
 import { Modal } from './Modal'
-import { getWeekProgress } from '../lib/progress'
+import { getWeekProgress, plural } from '../lib/progress'
 import { defaultChildDates } from '../lib/tree'
 
 interface Props {
@@ -169,7 +169,8 @@ export function TaskForm({ task, parent, parts = [], onSubmit, onClose }: Props)
         {preview ? (
           <p className="form-preview">
             Timeline: <strong>{preview.totalWeeks}</strong>{' '}
-            {preview.totalWeeks === 1 ? 'week' : 'weeks'} ({preview.totalDays} days)
+            {preview.totalWeeks === 1 ? 'week' : 'weeks'} ({preview.totalDays}{' '}
+            {plural(preview.totalDays, 'day')})
           </p>
         ) : (
           draft.startDate !== '' &&
@@ -186,6 +187,17 @@ export function TaskForm({ task, parent, parts = [], onSubmit, onClose }: Props)
             This runs past {parent.title}, which ends{' '}
             {format(parseISO(parent.endDate), 'd MMM')}. Allowed — but the project
             will report a deadline it can&rsquo;t meet.
+          </p>
+        )}
+
+        {/* And from the front: a part that begins before its project does. The
+            project's "Week 1 of N" is counted from the project's own start, so
+            work happening before it is invisible to that count. */}
+        {parent && datesValid && parseISO(draft.startDate) < parseISO(parent.startDate) && (
+          <p className="form-preview form-preview--warn">
+            This starts before {parent.title}, which begins{' '}
+            {format(parseISO(parent.startDate), 'd MMM')}. Allowed — but the project
+            won&rsquo;t count that time as its own.
           </p>
         )}
 

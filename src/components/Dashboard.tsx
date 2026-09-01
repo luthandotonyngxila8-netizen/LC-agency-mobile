@@ -111,8 +111,21 @@ export function Dashboard({ tasks, onOpen, onNew }: Props) {
 
         {visible.length === 0 ? (
           <p className="empty">
-            Nothing here yet. <button type="button" className="link" onClick={onNew}>Add a task</button> to
-            start the clock.
+            {/* Say why it's empty. "Add a task" under the Done filter, with
+                five tasks in flight, is the wrong instruction. */}
+            {ordered.length === 0 ? (
+              <>
+                Nothing here yet.{' '}
+                <button type="button" className="link" onClick={onNew}>
+                  Add a task
+                </button>{' '}
+                to start the clock.
+              </>
+            ) : filter === 'done' ? (
+              'Nothing finished yet.'
+            ) : (
+              'Everything here is done.'
+            )}
           </p>
         ) : (
           <div className="task-grid">

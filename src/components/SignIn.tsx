@@ -46,6 +46,15 @@ export function SignIn({ onSignIn, onSignUp }: Props) {
     try {
       if (signingUp) await onSignUp(name.trim(), email.trim(), password)
       else await onSignIn(email.trim(), password)
+    } catch (err) {
+      // The demo stub never throws, which is exactly why this was missing: the
+      // real provider rejects a wrong password, and without a catch that
+      // rejection vanished — the button un-greyed and nothing else happened.
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'That didn’t work. Check your details and try again.',
+      )
     } finally {
       setBusy(false)
     }

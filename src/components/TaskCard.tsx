@@ -52,6 +52,13 @@ export function TaskCard({ task, tasks, onOpen }: Props) {
               {sub.done} of {sub.total} {sub.total === 1 ? 'part' : 'parts'} done
             </span>
           )}
+          {/* A project reporting "Done" with unfinished parts is a result it
+              hasn't reached. Said here so it's visible without opening it. */}
+          {task.status === 'done' && sub && sub.total - sub.done > 0 && (
+            <span className="tag tag--overrun">
+              {sub.total - sub.done} {plural(sub.total - sub.done, 'part')} still open
+            </span>
+          )}
           {/*
             A part can be weeks late while the project sits comfortably inside
             its own dates — the health pill tracks the project's deadline and

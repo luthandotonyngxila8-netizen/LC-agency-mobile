@@ -37,7 +37,9 @@ export function WeekProgress({ task, variant = 'card' }: Props) {
       {showSegments ? (
         <ol
           className="week-segments"
-          aria-label={`Week ${currentWeek} of ${totalWeeks}`}
+          // The headline, not the raw week number: before the start date
+          // currentWeek is 0, and "Week 0 of 4" is nonsense read aloud.
+          aria-label={headline}
           style={{ '--week-count': totalWeeks } as React.CSSProperties}
         >
           {Array.from({ length: totalWeeks }, (_, index) => {

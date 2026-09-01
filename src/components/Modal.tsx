@@ -27,6 +27,18 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: Props) 
   // click on the backdrop, or a half-filled form is thrown away.
   const pressedOnBackdrop = useRef(false)
 
+  // Put focus back where it came from when the dialog closes. Otherwise a
+  // keyboard user who pressed Escape lands on nothing and has to tab from the
+  // top of the page to find the card they were on. Mount-only on purpose: the
+  // effect below re-runs whenever `onClose` changes identity, and capturing
+  // there would record an element inside the dialog itself.
+  useEffect(() => {
+    const opener = document.activeElement
+    return () => {
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus()
+    }
+  }, [])
+
   useEffect(() => {
     const id = Symbol('modal')
     openModals.push(id)

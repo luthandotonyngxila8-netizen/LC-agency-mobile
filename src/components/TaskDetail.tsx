@@ -52,6 +52,14 @@ export function TaskDetail({
     ? daysSinceProjectMovement(tasks, task)
     : daysSinceMovement(task)
 
+  // Parts still unfinished inside a project that has been marked done. A
+  // project reporting "Done" while its own parts are open is the client's
+  // "green that lies", and it should be said out loud rather than left to be
+  // noticed.
+  const openParts = isProject
+    ? tasks.filter((t) => t.parentId === task.id && t.status !== 'done').length
+    : 0
+
   return (
     <Modal
       title={task.title}
@@ -100,6 +108,18 @@ export function TaskDetail({
           </strong>
           . The timeline above only counts calendar time — it can&rsquo;t tell you
           the work has stopped.
+        </p>
+      )}
+
+      {task.status === 'done' && openParts > 0 && (
+        <p className="overrun-notice">
+          Marked done, but{' '}
+          <strong>
+            {openParts} {plural(openParts, 'part')}
+          </strong>{' '}
+          inside it {openParts === 1 ? 'is' : 'are'} still open. Either finish
+          {openParts === 1 ? ' it' : ' them'}, or this project is reporting a result
+          it hasn&rsquo;t reached.
         </p>
       )}
 

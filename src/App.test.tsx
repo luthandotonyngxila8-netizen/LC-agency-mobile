@@ -417,3 +417,105 @@ describe('signing out and back in', () => {
     expect(screen.getByRole('textbox', { name: 'Your name' })).toBeDefined()
   })
 })
+
+describe('review fixes — each of these reverts silently if the fix is removed', () => {
+  /** A single unfinished task, so the Done filter has nothing to show. */
+  const seedOneOpenTask = () => {
+    const now = new Date()
+    const d = (n: number) => {
+      const x = new Date(now)
+      x.setDate(x.getDate() + n)
+      return x.toISOString().slice(0, 10)
+    }
+    localStorage.setItem(
+      'finini-dashboard/tasks/v1',
+      JSON.stringify([
+        {
+          id: 'only-one',
+          parentId: null,
+          title: 'Only task',
+          description: '',
+          endState: '',
+          startDate: d(-3),
+          endDate: d(10),
+          status: 'in_progress',
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+          shares: [],
+          notes: [],
+          events: [],
+        },
+      ]),
+    )
+    localStorage.setItem('finini-dashboard/seed-version', '2')
+  }
+
+  it('shows the provider’s error instead of swallowing a rejected sign-in', async () => {
+    const { authProvider } = await import('./lib/auth')
+    const spy = vi
+      .spyOn(authProvider, 'signIn')
+      .mockRejectedValueOnce(new Error('Invalid login credentials'))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await user.type(screen.getByRole('textbox', { name: 'Email' }), 'a@b.com')
+    await user.type(screen.getByLabelText('Password'), 'wrongpassword')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByText('Invalid login credentials')).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Where you are right now' })).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('returns focus to the card that opened the dialog when it closes', async () => {
+    const user = userEvent.setup()
+    await openTaskDetail(user)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement?.closest('.task-card__hit')).not.toBeNull()
+  })
+
+  it('warns when a project is marked done while parts are still open', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const list = await screen.findByRole('region', { name: 'Tasks' })
+    await user.click(await within(list).findByRole('heading', { name: 'Brand refresh rollout' }))
+    const dialog = await screen.findByRole('dialog')
+    const status = within(dialog).getByRole('group', { name: 'Task status' })
+    await user.click(within(status).getByRole('button', { name: 'Done' }))
+
+    expect(await within(dialog).findByText(/still open/)).toBeDefined()
+  })
+
+  it('announces the countdown for an unstarted task, never "Week 0"', async () => {
+    render(<App />)
+    await screen.findByRole('region', { name: 'Tasks' })
+    expect(screen.getAllByRole('list', { name: /Starts in/ }).length).toBeGreaterThan(0)
+    expect(screen.queryAllByRole('list', { name: /Week 0/ })).toHaveLength(0)
+  })
+
+  it('says "1 day", not "1 days", for a one-day task', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: '+ New task' }))
+    const form = await screen.findByRole('dialog', { name: 'New task' })
+    const today = new Date().toISOString().slice(0, 10)
+    fireEvent.change(within(form).getByLabelText('Start date'), { target: { value: today } })
+    fireEvent.change(within(form).getByLabelText('Target end date'), { target: { value: today } })
+
+    expect(await within(form).findByText(/\(1 day\)/)).toBeDefined()
+    expect(within(form).queryByText(/1 days/)).toBeNull()
+  })
+
+  it('explains an empty Done filter rather than telling you to add a task', async () => {
+    seedOneOpenTask()
+    const user = userEvent.setup()
+    render(<App />)
+    const list = await screen.findByRole('region', { name: 'Tasks' })
+    await user.click(within(list).getByRole('button', { name: 'Done' }))
+
+    expect(await within(list).findByText('Nothing finished yet.')).toBeDefined()
+    expect(within(list).queryByRole('button', { name: 'Add a task' })).toBeNull()
+  })
+})
